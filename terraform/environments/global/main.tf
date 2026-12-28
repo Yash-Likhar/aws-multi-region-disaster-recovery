@@ -1,16 +1,20 @@
 data "terraform_remote_state" "primary" {
-  backend = "local"
+  backend = "s3"
 
   config = {
-    path = "../primary/terraform.tfstate"
+    bucket = "techstore-terraform-state-primary-2026"
+    key    = "primary/terraform.tfstate"
+    region = "ap-south-2"
   }
 }
 
 data "terraform_remote_state" "dr" {
-  backend = "local"
+  backend = "s3"
 
   config = {
-    path = "../DR/terraform.tfstate"
+    bucket = "techstore-terraform-state-primary-2026"
+    key    = "dr/terraform.tfstate"
+    region = "ap-south-2"
   }
 }
 
@@ -23,7 +27,7 @@ module "route53" {
   primary_alb_dns_name      = data.terraform_remote_state.primary.outputs.primary_alb_dns_name
   primary_alb_zone_id       = data.terraform_remote_state.primary.outputs.primary_alb_zone_id
 
-   dr_alb_dns_name = try(data.terraform_remote_state.dr.outputs.dr_alb_dns_name, null)
+  dr_alb_dns_name = try(data.terraform_remote_state.dr.outputs.dr_alb_dns_name, null)
   dr_alb_zone_id  = try(data.terraform_remote_state.dr.outputs.dr_alb_zone_id, null)
 
   dr_active = var.dr_active

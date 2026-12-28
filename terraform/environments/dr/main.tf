@@ -4,9 +4,12 @@ data "aws_route53_zone" "main" {
 }
 
 data "terraform_remote_state" "primary" {
-  backend = "local"
+  backend = "s3"
+
   config = {
-    path = "../primary/terraform.tfstate"
+    bucket = "techstore-terraform-state-primary-2026"
+    key    = "primary/terraform.tfstate"
+    region = "ap-south-2"
   }
 }
 
