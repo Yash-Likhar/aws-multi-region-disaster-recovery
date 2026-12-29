@@ -48,6 +48,13 @@ module "cloudfront_certificate" {
 module "cloudfront" {
   source = "../../modules/cloudfront"
 
+  providers = {
+    aws         = aws
+    aws.primary = aws.primary
+    aws.dr      = aws.dr
+  }
+
+
   project_name = var.project_name
   environment  = "global"
   domain_name  = var.domain_name

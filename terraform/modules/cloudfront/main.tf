@@ -1,3 +1,13 @@
+terraform {
+  required_providers {
+    aws = {
+      source                = "hashicorp/aws"
+      configuration_aliases = [aws.primary, aws.dr]
+    }
+  }
+}
+
+
 resource "aws_cloudfront_origin_access_control" "this" {
   name                              = "${var.project_name}-${var.environment}-oac"
   description                       = "OAC for TechStore frontend and product images"
@@ -140,16 +150,20 @@ resource "aws_cloudfront_distribution" "this" {
 }
 
 locals {
-  cloudfront_bucket_arns = {
-    primary_frontend      = var.frontend_bucket_arn
-    dr_frontend           = var.dr_frontend_bucket_arn
+  primary_cloudfront_bucket_arns = {
+    primary_frontend       = var.frontend_bucket_arn
     primary_product_images = var.product_images_bucket_arn
-    dr_product_images      = var.dr_product_images_bucket_arn
+  }
+
+  dr_cloudfront_bucket_arns = {
+    dr_frontend       = var.dr_frontend_bucket_arn
+    dr_product_images = var.dr_product_images_bucket_arn
   }
 }
 
-resource "aws_s3_bucket_policy" "cloudfront_access" {
-  for_each = local.cloudfront_bucket_arns
+resource "aws_s3_bucket_policy" "primary_cloudfront_access" {
+  for_each = local.primary_cloudfront_bucket_arns
+  provider = aws.primary
 
   bucket = replace(each.value, "arn:aws:s3:::", "")
 
@@ -157,8 +171,35 @@ resource "aws_s3_bucket_policy" "cloudfront_access" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid       = "AllowCloudFrontRead"
-        Effect    = "Allow"
+        Sid    = "AllowCloudFrontRead"
+        Effect = "Allow"
+        Principal = {
+          Service = "cloudfront.amazonaws.com"
+        }
+        Action   = "s3:GetObject"
+        Resource = "${each.value}/*"
+        Condition = {
+          StringEquals = {
+            "AWS:SourceArn" = aws_cloudfront_distribution.this.arn
+          }
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_s3_bucket_policy" "dr_cloudfront_access" {
+  for_each = local.dr_cloudfront_bucket_arns
+  provider = aws.dr
+
+  bucket = replace(each.value, "arn:aws:s3:::", "")
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "AllowCloudFrontRead"
+        Effect = "Allow"
         Principal = {
           Service = "cloudfront.amazonaws.com"
         }
