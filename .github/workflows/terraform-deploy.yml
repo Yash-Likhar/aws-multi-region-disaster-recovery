@@ -48,7 +48,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Terraform Format Check
-        run: terraform fmt -check -recursive ../../..
+        run: terraform fmt -check -recursive ../..
 
       - name: Terraform init
         run: terraform init -input=false
@@ -187,7 +187,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Terraform Format Check
-        run: terraform fmt -recursive -check ../../..
+        run: terraform fmt -recursive -check ../..
 
       - name: Terraform Initialize
         run: terraform init -input=false
@@ -328,7 +328,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Terraform Format Check
-        run: terraform fmt -recursive -check ../../..
+        run: terraform fmt -recursive -check ../..
 
       - name: Terraform Initialize
         run: terraform init -input=false
