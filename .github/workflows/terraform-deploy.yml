@@ -1,0 +1,435 @@
+
+name: TechStore Multi-Region Terraform Deployment
+
+on:
+  workflow_dispatch:
+
+  push:
+    branches:
+      - main
+    paths:
+      - 'terraform/**'
+      - '.github/workflows/terraform-deploy.yml'
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  plan-primary:
+    name: Plan Primary Infrastructure
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: terraform/environments/primary
+
+    outputs:
+      has_changes: ${{ steps.terraform-plan.outputs.has_changes }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
+          role-session-name: GitHubActions-Terraform-Primary
+
+      - name: Verify AWS Identity
+        run: aws sts get-caller-identity
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+          terraform_wrapper: false
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive ../../..
+
+      - name: Terraform init
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Generate Terraform Variables
+        env: 
+            TFVARS_CONTENT: ${{secrets.PRIMARY_TFVARS}}
+        run: |
+            umask 077
+            printf '%s' "$TFVARS_CONTENT" > terraform.tfvars
+
+      - name: Terraform Plan
+        id: terraform-plan
+        run: |
+            set +e
+            terraform plan -detailed-exitcode -out=tfplan -input=false
+            PLAN_EXIT_CODE=$?
+            set -e
+
+            if [ "$PLAN_EXIT_CODE" -eq 0 ]; then
+                echo "has_changes=false" >> "$GITHUB_OUTPUT"
+                echo "no infrastructure changes detected."
+            
+            elif [ "$PLAN_EXIT_CODE" -eq 2 ]; then
+                echo "has_changes=true" >> "$GITHUB_OUTPUT"
+                echo "Infrastructure changes detected."
+
+            else 
+                echo "Terraform plan failed with exit code $PLAN_EXIT_CODE"
+                exit "$PLAN_EXIT_CODE"
+            fi
+
+      - name: Generate readable Terraform Plan
+        if: steps.terraform-plan.outputs.has_changes == 'true'
+        run: terraform show -no-color tfplan > tfplan.txt
+
+      - name: Upload Terraform Plan
+        if: steps.terraform-plan.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: primary-terraform-plan
+          path: |
+            terraform/environments/primary/tfplan
+            terraform/environments/primary/tfplan.txt
+          retention-days: 3
+
+  apply-primary:
+    name: Apply Primary INfrastructure
+    runs-on: ubuntu-latest
+    needs: plan-primary
+
+    if: needs.plan-primary.outputs.has_changes == 'true'
+
+    environment: primary
+
+    permissions: 
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        working-directory: terraform/environments/primary
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+      
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
+          role-session-name: GithubActions-Terraform-Primary-Apply
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+          terraform_wrapper: false
+    
+      - name: Terraform Intialize
+        run: terraform init -input=false
+
+      - name: Download Terraform plan
+        uses: actions/download-artifact@v4
+        with:
+          name: primary-terraform-plan
+          path: terraform/environments/primary
+
+      - name: Terraform apply
+        run: terraform apply -input=false tfplan
+
+  plan-dr:
+    name: Plan DR Infrastructure
+    runs-on: ubuntu-latest
+
+    permissions: 
+      id-token: write
+      contents: read
+
+    outputs:
+      has_changes: ${{ steps.terraform-plan.outputs.has_changes }}
+    
+    needs: 
+      - plan-primary
+      - apply-primary
+
+    if: |
+      !cancelled() &&
+      needs.plan-primary.result == 'success' && 
+      (needs.apply-primary.result == 'success' || 
+      needs.apply-primary.result == 'skipped')
+
+    defaults:
+      run: 
+        working-directory: terraform/environments/dr
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN}}
+          aws-region: ap-south-2
+          role-session-name: GithubAction-Terraform-DR
+
+      - name: Setup Terraform 
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+          terraform_wrapper: false
+
+      - name: Terraform Format Check
+        run: terraform fmt -recursive -check ../../..
+
+      - name: Terraform Initialize
+        run: terraform init -input=false
+
+      - name: Validate Terraform
+        run: terraform validate
+
+      - name: Generate Terraform variables
+        env:
+          TFVARS_CONTENT: ${{ secrets.DR_TFVARS}}
+        run: |
+          umask 077
+          printf '%s' "$TFVARS_CONTENT" > terraform.tfvars
+
+      - name: Terraform Plan Dr
+        id: terraform-plan
+        run: |
+          set +e 
+          terraform plan -input=false -detailed-exitcode -out=tfplan
+          PLAN_EXIT_CODE=$?
+          set -e
+
+          if [ "$PLAN_EXIT_CODE" -eq 0 ]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "NO Infrastructure changes detected."
+
+          elif [ "$PLAN_EXIT_CODE" -eq 2 ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            echo "Infrastructure changes detected."
+
+          else
+            echo "Terraform plan Failed with exit code $PLAN_EXIT_CODE"
+            exit "$PLAN_EXIT_CODE"
+          fi
+
+      - name: Generate Readable Terraform plan
+        if: steps.terraform-plan.outputs.has_changes == 'true'
+        run: terraform show -no-color tfplan > tfplan.txt
+
+      - name: Upload Terraform plan
+        if: steps.terraform-plan.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dr-terraform-plan
+          path: |
+            terraform/environments/dr/tfplan
+            terraform/environments/dr/tfplan.txt
+          retention-days: 3
+        
+  apply-dr:
+    name: Apply DR Infrastructure
+    needs: 
+      - plan-dr
+
+      
+    runs-on: ubuntu-latest
+    if: needs.plan-dr.outputs.has_changes == 'true'
+      
+    environment: dr
+
+    permissions: 
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        working-directory: terraform/environments/dr
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-south-2
+          role-session-name: GithubActions-Terraform-DR-Apply
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+          terraform_wrapper: false
+      
+      - name: Terraform init
+        run: terraform init -input=false
+
+      - name: Download terraform plan
+        uses: actions/download-artifact@v4
+        with:
+          name: dr-terraform-plan
+          path: terraform/environments/dr
+
+      - name: Apply Terraform plan
+        run: terraform apply -input=false tfplan
+
+  plan-global:
+    name: Plan Global Infrastructure
+    runs-on: ubuntu-latest
+
+    permissions: 
+      id-token: write
+      contents: read
+
+    outputs:
+      has_changes: ${{ steps.terraform-plan.outputs.has_changes }}
+    
+    needs: 
+      - plan-dr
+      - apply-dr
+
+    if: |
+      !cancelled() &&
+      needs.plan-dr.result == 'success' && 
+      (needs.apply-dr.result == 'success' || 
+      needs.apply-dr.result == 'skipped')
+
+    defaults:
+      run: 
+        working-directory: terraform/environments/global
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN}}
+          aws-region: us-east-1
+          role-session-name: GithubAction-Terraform-Global
+
+      - name: Setup Terraform 
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+          terraform_wrapper: false
+
+      - name: Terraform Format Check
+        run: terraform fmt -recursive -check ../../..
+
+      - name: Terraform Initialize
+        run: terraform init -input=false
+
+      - name: Validate Terraform
+        run: terraform validate
+
+      - name: Generate Terraform variables
+        env:
+          TFVARS_CONTENT: ${{ secrets.GLOBAL_TFVARS}}
+        run: |
+          umask 077
+          printf '%s' "$TFVARS_CONTENT" > terraform.tfvars
+
+      - name: Terraform Plan Global
+        id: terraform-plan
+        run: |
+          set +e 
+          terraform plan -input=false -detailed-exitcode -out=tfplan
+          PLAN_EXIT_CODE=$?
+          set -e
+
+          if [ "$PLAN_EXIT_CODE" -eq 0 ]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "NO Infrastructure changes detected."
+
+          elif [ "$PLAN_EXIT_CODE" -eq 2 ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            echo "Infrastructure changes detected."
+
+          else
+            echo "Terraform plan Failed with exit code $PLAN_EXIT_CODE"
+            exit "$PLAN_EXIT_CODE"
+          fi
+
+      - name: Generate Readable Terraform plan
+        if: steps.terraform-plan.outputs.has_changes == 'true'
+        run: terraform show -no-color tfplan > tfplan.txt
+
+      - name: Upload Terraform plan
+        if: steps.terraform-plan.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: global-terraform-plan
+          path: |
+            terraform/environments/global/tfplan
+            terraform/environments/global/tfplan.txt
+          retention-days: 3
+        
+  apply-global:
+    name: Apply Global Infrastructure
+    needs: 
+      - plan-global
+
+    runs-on: ubuntu-latest
+    if: needs.plan-global.outputs.has_changes == 'true'
+
+    environment: global
+
+    permissions: 
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        working-directory: terraform/environments/global
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+          role-session-name: GithubActions-Terraform-Global-Apply
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+          terraform_wrapper: false
+      
+      - name: Terraform init
+        run: terraform init -input=false
+
+      - name: Download terraform plan
+        uses: actions/download-artifact@v4
+        with:
+          name: global-terraform-plan
+          path: terraform/environments/global
+
+      - name: Apply Terraform plan
+        run: terraform apply -input=false tfplan
+        
+      
+            
+
+
+          
+
+
+
