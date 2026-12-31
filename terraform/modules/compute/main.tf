@@ -40,8 +40,8 @@ resource "aws_iam_role_policy" "database_secret_access" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect = "Allow"
-        Action = ["secretsmanager:GetSecretValue"]
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
         Resource = var.db_master_secret_arn
       }
     ]
@@ -119,14 +119,14 @@ resource "aws_autoscaling_group" "application" {
     version = "$Latest"
   }
 
-  
+
 
   health_check_type         = "ELB"
   health_check_grace_period = 300
 
   lifecycle {
-  ignore_changes = [desired_capacity]
-}
+    ignore_changes = [desired_capacity]
+  }
 
   tag {
     key                 = "Environment"

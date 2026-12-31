@@ -38,12 +38,12 @@ resource "aws_acm_certificate_validation" "this" {
 
   validation_record_fqdns = var.create_validation_records ? [
     for record in aws_route53_record.validation : record.fqdn
-  ] : [
+    ] : [
     for dvo in aws_acm_certificate.this.domain_validation_options :
     dvo.resource_record_name
   ]
 
-   timeouts {
+  timeouts {
     create = "75m"
   }
 }

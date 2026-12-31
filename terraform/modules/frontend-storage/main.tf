@@ -1,7 +1,7 @@
 
 # Frontend S3 Bucket
 resource "aws_s3_bucket" "frontend" {
-  bucket = "${var.project_name}-${var.environment}-frontend"
+  bucket        = "${var.project_name}-${var.environment}-frontend"
   force_destroy = true
 
   tags = {
@@ -53,7 +53,7 @@ resource "aws_s3_bucket_ownership_controls" "frontend" {
 
 # Product Images S3 Bucket
 resource "aws_s3_bucket" "product_images" {
-  bucket = "${var.project_name}-${var.environment}-product-images"
+  bucket        = "${var.project_name}-${var.environment}-product-images"
   force_destroy = true
 
   tags = {

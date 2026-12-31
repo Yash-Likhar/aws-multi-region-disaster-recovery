@@ -37,15 +37,15 @@ resource "aws_route53_record" "api_primary" {
   }
 
   lifecycle {
-  precondition {
-    condition = !var.dr_active || (
-      var.dr_alb_dns_name != null &&
-      var.dr_alb_zone_id != null
-    )
+    precondition {
+      condition = !var.dr_active || (
+        var.dr_alb_dns_name != null &&
+        var.dr_alb_zone_id != null
+      )
 
-    error_message = "Cannot activate DR routing until the DR ALB exists."
+      error_message = "Cannot activate DR routing until the DR ALB exists."
+    }
   }
-}
 }
 
 resource "aws_route53_record" "api_dr" {
