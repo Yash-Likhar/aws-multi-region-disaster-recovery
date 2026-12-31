@@ -74,15 +74,12 @@ variable "snapshot_identifier" {
   type        = string
   default     = null
 
-  validation {
-    condition = (
-      var.snapshot_identifier == null ||
-      length(trimspace(var.snapshot_identifier)) > 0
-    )
-
-    error_message = "snapshot_identifier cannot be an empty string. Use null or provide a valid snapshot identifier."
+   validation {
+    condition     = var.snapshot_identifier == null ? true : length(trimspace(var.snapshot_identifier)) > 0
+    error_message = "snapshot_identifier must be null or a non-empty string."
   }
 }
+
 
 # Infrastructure feature flags
 

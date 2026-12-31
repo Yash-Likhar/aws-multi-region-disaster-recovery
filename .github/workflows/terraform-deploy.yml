@@ -101,7 +101,7 @@ jobs:
           retention-days: 3
 
   apply-primary:
-    name: Apply Primary INfrastructure
+    name: Apply Primary Infrastructure
     runs-on: ubuntu-latest
     needs: plan-primary
 
