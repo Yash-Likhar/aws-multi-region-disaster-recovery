@@ -74,7 +74,7 @@ variable "snapshot_identifier" {
   type        = string
   default     = null
 
-   validation {
+  validation {
     condition     = var.snapshot_identifier == null ? true : length(trimspace(var.snapshot_identifier)) > 0
     error_message = "snapshot_identifier must be null or a non-empty string."
   }
