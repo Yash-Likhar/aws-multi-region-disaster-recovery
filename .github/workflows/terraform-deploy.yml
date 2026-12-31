@@ -395,7 +395,9 @@ jobs:
       - plan-global
 
     runs-on: ubuntu-latest
-     !cancelled() &&
+
+    if: |
+      !cancelled() &&
       needs.plan-global.result == 'success' &&
       needs.plan-global.outputs.has_changes == 'true'
 
