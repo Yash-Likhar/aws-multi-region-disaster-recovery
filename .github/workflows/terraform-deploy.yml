@@ -67,7 +67,7 @@ jobs:
         id: terraform-plan
         run: |
             set +e
-            terraform plan -detailed-exitcode -out=tfplan -input=false
+            terraform plan -detailed-exitcode -out=tfplan -input=false > plan-output.txt
             PLAN_EXIT_CODE=$?
             set -e
 
@@ -86,7 +86,9 @@ jobs:
 
       - name: Generate readable Terraform Plan
         if: steps.terraform-plan.outputs.has_changes == 'true'
-        run: terraform show -no-color tfplan > tfplan.txt
+        run: |
+          terraform show -no-color tfplan > tfplan.txt
+          rm -f plan-output.txt
 
       - name: Upload Terraform Plan
         if: steps.terraform-plan.outputs.has_changes == 'true'
@@ -206,7 +208,7 @@ jobs:
         id: terraform-plan
         run: |
           set +e 
-          terraform plan -input=false -detailed-exitcode -out=tfplan
+          terraform plan -input=false -detailed-exitcode -out=tfplan > plan-output.txt
           PLAN_EXIT_CODE=$?
           set -e
 
@@ -225,7 +227,9 @@ jobs:
 
       - name: Generate Readable Terraform plan
         if: steps.terraform-plan.outputs.has_changes == 'true'
-        run: terraform show -no-color tfplan > tfplan.txt
+        run: |
+          terraform show -no-color tfplan > tfplan.txt
+          rm -f plan-output.txt
 
       - name: Upload Terraform plan
         if: steps.terraform-plan.outputs.has_changes == 'true'
@@ -347,7 +351,7 @@ jobs:
         id: terraform-plan
         run: |
           set +e 
-          terraform plan -input=false -detailed-exitcode -out=tfplan
+          terraform plan -input=false -detailed-exitcode -out=tfplan > plan-output.txt
           PLAN_EXIT_CODE=$?
           set -e
 
@@ -366,7 +370,9 @@ jobs:
 
       - name: Generate Readable Terraform plan
         if: steps.terraform-plan.outputs.has_changes == 'true'
-        run: terraform show -no-color tfplan > tfplan.txt
+        run: |
+          terraform show -no-color tfplan > tfplan.txt
+          rm -f plan-output.txt
 
       - name: Upload Terraform plan
         if: steps.terraform-plan.outputs.has_changes == 'true'
