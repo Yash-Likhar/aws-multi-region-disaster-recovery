@@ -265,10 +265,7 @@ jobs:
         working-directory: terraform/environments/dr
 
     steps:
-      - name: Debug Apply Condition
-        run: |
-          echo "DR Plan job output: ${{ needs.plan-dr.outputs.has_changes }}"
-
+      
       - name: Checkout Repository
         uses: actions/checkout@v4
 
