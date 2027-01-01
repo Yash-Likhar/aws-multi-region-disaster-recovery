@@ -33,11 +33,7 @@ variable "target_group_arn" {
   type        = string
 }
 
-variable "db_master_secret_arn" {
-  description = "Secrets Manager ARN containing the RDS master credentials"
-  type        = string
-  default     = null
-}
+
 
 variable "min_size" {
   description = "Minimum number of EC2 instances"
@@ -54,7 +50,14 @@ variable "max_size" {
   type        = number
 }
 
-variable "create_database_secret_access" {
-  description = "Whether to create the IAM policy for database secret access"
-  type        = bool
+
+variable "secret_arns" {
+  description = "Secrets Manager ARNs accessible by EC2"
+  type        = list(string)
+  default     = []
+}
+
+variable "aws_region" {
+  description = "AWS region"
+  type        = string
 }

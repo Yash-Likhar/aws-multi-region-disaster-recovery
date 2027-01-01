@@ -30,10 +30,12 @@ resource "aws_iam_role_policy_attachment" "ssm" {
 }
 
 # Allow EC2 to retrieve RDS credentials
-resource "aws_iam_role_policy" "database_secret_access" {
-  count = var.create_database_secret_access ? 1 : 0
 
-  name = "${var.project_name}-${var.environment}-database-secret-access"
+# Allow EC2 to retrieve application secrets
+resource "aws_iam_role_policy" "secret_access" {
+  count = length(var.secret_arns) > 0 ? 1 : 0
+
+  name = "${var.project_name}-${var.environment}-secret-access"
   role = aws_iam_role.ec2_role.id
 
   policy = jsonencode({
@@ -42,11 +44,35 @@ resource "aws_iam_role_policy" "database_secret_access" {
       {
         Effect   = "Allow"
         Action   = ["secretsmanager:GetSecretValue"]
-        Resource = var.db_master_secret_arn
+        Resource = var.secret_arns
       }
     ]
   })
 }
+
+# Allow EC2 to retrieve regional application configuration
+resource "aws_iam_role_policy" "parameter_access" {
+  name = "${var.project_name}-${var.environment}-parameter-access"
+  role = aws_iam_role.ec2_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "ssm:GetParameter",
+          "ssm:GetParameters",
+          "ssm:GetParametersByPath"
+        ]
+        Resource = [
+          "arn:aws:ssm:${var.aws_region}:*:parameter/techstore/${var.environment}/*"
+        ]
+      }
+    ]
+  })
+}
+
 
 # Instance profile
 resource "aws_iam_instance_profile" "ec2_profile" {
@@ -142,7 +168,8 @@ resource "aws_autoscaling_group" "application" {
 
   depends_on = [
     aws_iam_role_policy_attachment.ssm,
-    aws_iam_role_policy.database_secret_access
+    aws_iam_role_policy.secret_access,
+    aws_iam_role_policy.parameter_access
   ]
 }
 

@@ -59,10 +59,7 @@ output "dr_db_port" {
   value       = try(module.database[0].db_port, null)
 }
 
-output "dr_db_secret_arn" {
-  description = "DR RDS credentials secret ARN"
-  value       = try(module.database[0].db_master_secret_arn, null)
-}
+
 
 output "dr_db_instance_arn" {
   description = "DR RDS database instance ARN"

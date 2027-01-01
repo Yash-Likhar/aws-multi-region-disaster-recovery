@@ -73,17 +73,35 @@ module "database" {
 module "compute" {
   source = "../../modules/compute"
 
-  project_name                  = var.project_name
-  environment                   = var.environment
-  subnet_ids                    = module.networking.application_subnet_ids
-  security_group_id             = module.security.application_security_group_id
-  instance_type                 = var.instance_type
-  application_port              = var.application_port
-  target_group_arn              = module.alb.application_target_group_arn
-  create_database_secret_access = true
-  db_master_secret_arn          = module.database.db_master_secret_arn
-  min_size                      = var.min_size
-  desired_capacity              = var.desired_capacity
-  max_size                      = var.max_size
+  project_name      = var.project_name
+  environment       = var.environment
+  subnet_ids        = module.networking.application_subnet_ids
+  security_group_id = module.security.application_security_group_id
+  instance_type     = var.instance_type
+  application_port  = var.application_port
+  target_group_arn  = module.alb.application_target_group_arn
+  aws_region        = var.aws_region
+
+  secret_arns = [
+    module.database.db_master_secret_arn
+  ]
+  min_size         = var.min_size
+  desired_capacity = var.desired_capacity
+  max_size         = var.max_size
 
 }
+
+
+module "application_config" {
+  source = "../../modules/application-config"
+
+  region_name    = "primary"
+  app_port       = var.application_port
+  db_host        = module.database.db_address
+  db_port        = module.database.db_port
+  db_name        = module.database.db_name
+  aws_region     = var.aws_region
+  s3_bucket_name = module.frontend_storage.product_images_bucket_name
+  project_name   = var.project_name
+}
+
