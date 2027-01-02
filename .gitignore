@@ -42,6 +42,9 @@ Thumbs.db
 terraform.rc
 crash.*.log
 
-# Private keys and certificates
-*.pem
+# Private keys
 *.key
+
+# Private certificates
+*.pem
+!application/backend/certs/global-bundle.pem
