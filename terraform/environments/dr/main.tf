@@ -97,9 +97,7 @@ module "alb" {
   alb_certificate_arn = module.alb_certificate[0].certificate_arn
 }
 
-data "aws_secretsmanager_secret" "dr_db" {
-  name = "techstore/prod/db-credentials"
-}
+
 
 module "compute" {
   count  = var.create_compute ? 1 : 0
@@ -114,7 +112,7 @@ module "compute" {
   target_group_arn  = module.alb[0].application_target_group_arn
   aws_region        = var.aws_region
   secret_arns = [
-    data.aws_secretsmanager_secret.dr_db.arn
+      module.database_backup_replication[0].dr_db_secret_arn
   ]
   min_size         = var.min_size
   desired_capacity = var.desired_capacity

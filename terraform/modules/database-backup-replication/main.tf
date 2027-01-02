@@ -58,3 +58,7 @@ resource "aws_secretsmanager_secret_version" "db_replicated" {
   secret_id     = aws_secretsmanager_secret.db_replicated.id
   secret_string = data.aws_secretsmanager_secret_version.rds_managed.secret_string
 }
+
+locals {
+  dr_db_secret_arn = replace(aws_secretsmanager_secret.db_replicated.arn, "ap-south-1", "ap-south-2")
+}
