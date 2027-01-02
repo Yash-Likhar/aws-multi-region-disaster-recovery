@@ -34,6 +34,6 @@ resource "aws_secretsmanager_secret" "jwt_secret" {
     region = "ap-south-2"
   }
 
-  recovery_window_in_days = 7
+  recovery_window_in_days = 0
 }
 

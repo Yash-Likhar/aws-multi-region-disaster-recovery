@@ -48,6 +48,8 @@ resource "aws_secretsmanager_secret" "db_replicated" {
     region = "ap-south-2"
     # kms_key_id = var.dr_kms_key_arn # optional; defaults to aws/secretsmanager
   }
+
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret_version" "db_replicated" {
