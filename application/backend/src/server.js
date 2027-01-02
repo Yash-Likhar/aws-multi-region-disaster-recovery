@@ -1,21 +1,45 @@
 
-import app from './app.js';
-import pool from './config/database.js';
-import initializeDatabase from './database/initializeDatabase.js';
-
-const PORT = process.env.PORT || 5000;
+import { loadAwsConfig } from './config/awsConfig.js';
 
 const startServer = async () => {
+  let pool;
+
   try {
-    // Step 1: Initialize database and create missing tables
+    // Step 1: Retrieve configuration from AWS
+    const config = await loadAwsConfig();
+
+    // Step 2: Populate runtime environment variables
+    process.env.PORT = String(config.port);
+    process.env.DB_HOST = config.dbHost;
+    process.env.DB_PORT = String(config.dbPort);
+    process.env.DB_NAME = config.dbName;
+    process.env.DB_USER = config.dbUser;
+    process.env.DB_PASSWORD = config.dbPassword;
+    process.env.JWT_SECRET = config.jwtSecret;
+    process.env.AWS_REGION = config.awsRegion;
+    process.env.S3_BUCKET_NAME = config.s3BucketName;
+
+    // Step 3: Import application modules after configuration loads
+    const [{ default: app }, { default: databasePool }, { default: initializeDatabase }] =
+      await Promise.all([
+        import('./app.js'),
+        import('./config/database.js'),
+        import('./database/initializeDatabase.js'),
+      ]);
+
+    pool = databasePool;
+
+    // Step 4: Initialize database and create missing tables
     await initializeDatabase();
 
-    // Step 2: Verify database connectivity
+    // Step 5: Verify database connectivity
     await pool.query('SELECT 1');
 
-    // Step 3: Start Express only after database initialization
-    const server = app.listen(PORT, () => {
-      console.log(`TechStore backend running on port ${PORT}`);
+    // Step 6: Start Express
+    const server = app.listen(config.port, () => {
+      console.log(
+        `TechStore backend running in ${config.awsRegion} on port ${config.port}`
+      );
     });
 
     // Graceful shutdown
@@ -25,7 +49,6 @@ const startServer = async () => {
       if (isShuttingDown) return;
 
       isShuttingDown = true;
-
       console.log('Shutting down TechStore backend...');
 
       server.close(async () => {
@@ -44,9 +67,12 @@ const startServer = async () => {
     process.on('SIGINT', shutdown);
 
   } catch (error) {
-    console.error('Unable to start TechStore backend:', error);
+    console.error('Unable to start TechStore backend:', error.message);
 
-    await pool.end();
+    if (pool) {
+      await pool.end().catch(() => {});
+    }
+
     process.exit(1);
   }
 };
