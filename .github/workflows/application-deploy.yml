@@ -1,0 +1,108 @@
+name: Techstore Application Deployment
+
+on:
+    push:
+        branches:
+            - main
+        paths: 
+            - 'application/**'
+            - '.github/workflows/application-deploy.yml'
+
+    workflow_dispatch:
+
+permissions: 
+    contents: read
+    id-token: write
+    
+jobs:
+    backend-checks:
+        name: Backend Quality Checks
+        runs-on: ubuntu-latest
+
+        defaults:
+            run:
+                working-directory: application/backend
+
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@v4
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v4
+              with:
+                node-version: 22
+                cache: npm
+                cache-dependency-path: application/backend/package-lock.json
+
+            - name: Install Dependencies
+              run: npm ci
+
+            - name: Run dependency security audit
+              run: npm audit --audit-level=high
+
+            - name: Run Tests
+              run: npm test
+
+    frontend-checks:
+        name: Frontend Quality Checks
+        runs-on: ubuntu-latest
+        
+        defaults:
+            run:
+                working-directory: application/frontend
+        
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@v4
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                node-version: 22
+                cache: npm
+                cache-dependency-path: application/frontend/package-lock.json
+
+            - name: Install Dependencies
+              run: npm ci
+            
+            - name: Run dependency security audit
+              run: npm audit --audit-level=high
+
+            - name: Run Eslint
+              run: npm run lint
+
+            - name: Build Frontend
+              run: npm run build
+
+    security-scans:
+        name: Security Scans
+        runs-on: ubuntu-latest
+
+        permissions: 
+            contents: read
+            security-events: write
+
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@v4
+              with:
+                fetch-depth: 0
+            
+            - name: Intialize CodeQL
+              uses: github/codeql-action/init@v3
+              with:
+                languages: javascript-typescript
+
+            - name: Analyze Code With CodeQL
+              uses: github/codeql-action/analyze@v3
+
+            - name: Scan Repository for Secrets
+              uses: gitleaks/gitleaks-action@v2
+
+              
+
+            
+            
+        
+
+       
